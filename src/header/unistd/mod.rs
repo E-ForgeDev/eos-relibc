@@ -1000,9 +1000,14 @@ pub extern "C" fn seteuid(uid: uid_t) -> c_int {
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/setgid.html>.
+///
+/// A privileged caller (effective uid 0) also sets the saved set-group-ID, as
+/// POSIX requires. Otherwise a process that drops its privileges could take
+/// them back.
 #[unsafe(no_mangle)]
 pub extern "C" fn setgid(gid: gid_t) -> c_int {
-    Sys::setresgid(gid, gid, -1)
+    let sgid = if Sys::geteuid() == 0 { gid } else { -1 };
+    Sys::setresgid(gid, gid, sgid)
         .map(|()| 0)
         .or_minus_one_errno()
 }
@@ -1074,9 +1079,15 @@ pub extern "C" fn setsid() -> pid_t {
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/setuid.html>.
+///
+/// A privileged caller (effective uid 0) also sets the saved set-user-ID, as
+/// POSIX requires. With the saved ID left at 0, every program started from a
+/// `su` or `login` shell could call `setresuid(-1, 0, -1)` and become root
+/// (E-OS R-F74).
 #[unsafe(no_mangle)]
 pub extern "C" fn setuid(uid: uid_t) -> c_int {
-    Sys::setresuid(uid, uid, -1)
+    let suid = if Sys::geteuid() == 0 { uid } else { -1 };
+    Sys::setresuid(uid, uid, suid)
         .map(|()| 0)
         .or_minus_one_errno()
 }
