@@ -17,6 +17,8 @@ stages:
 before_script:
     # The redoxer image now ships cbindgen, and `cargo install` fails when the binary already exists.
     - command -v cbindgen || cargo install cbindgen
+    # Fetch the pinned toolchain once, before make starts several cargo processes that would race for it.
+    - cargo --version
 
 fmt:
     stage: build

@@ -64,14 +64,12 @@ int pthread_kill_test1(int signum)
 	status = pthread_kill(new_th, signum);
 	ERROR_IF(pthread_kill, status, != 0);
 
-    usleep(100000);
-	sem1=INTHREAD;
-	
+	// Check before releasing the thread: it sets handler_called to -1 on its way out.
 	while(handler_called==0)
 		usleep(100000);
 
 	ERROR_IF(pthread_kill, handler_called, == -1);
-	ERROR_IF(pthread_kill, handler_called, == 0);
+	sem1=INTHREAD;
 	pthread_join(new_th, NULL);
 
 	handler_called = 0;
