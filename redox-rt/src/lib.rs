@@ -38,6 +38,7 @@ macro_rules! asmfunction(
 );
 
 pub mod arch;
+pub mod fork_locks;
 pub mod proc;
 
 // TODO: Replace auxvs with a non-stack-based interface, but keep getauxval for compatibility

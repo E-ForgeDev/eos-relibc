@@ -90,6 +90,23 @@ unsafe impl GlobalAlloc for Allocator {
     }
 }
 
+/// Locks the allocator, so that `fork` does not copy it in the middle of an operation done by
+/// another thread, which would leave it locked forever in the child.
+///
+/// # Safety
+/// The calling thread must not allocate until it has called [`unlock_after_fork`].
+pub unsafe fn lock_for_fork() {
+    unsafe { (*ALLOCATOR.get()).manual_lock() };
+}
+
+/// Undoes [`lock_for_fork`], in both the parent and the child.
+///
+/// # Safety
+/// Must be called exactly once per process, by the thread that called [`lock_for_fork`].
+pub unsafe fn unlock_after_fork() {
+    unsafe { (*ALLOCATOR.get()).manual_unlock() };
+}
+
 pub unsafe fn alloc(size: size_t) -> *mut c_void {
     unsafe { (*ALLOCATOR.get()).lock().malloc(size) }.cast()
 }

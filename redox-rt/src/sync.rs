@@ -43,6 +43,14 @@ impl<T> Mutex<T> {
         }
         MutexGuard { lock: self }
     }
+    /// Unlocks the mutex without a guard.
+    ///
+    /// # Safety
+    /// The caller must own the lock through a guard that was passed to [`core::mem::forget`], in
+    /// this process or in the parent process at the point where the address space was copied.
+    pub unsafe fn force_unlock(&self) {
+        self.lockword.store(Self::UNLOCKED, Ordering::Release);
+    }
 }
 pub struct MutexGuard<'l, T> {
     lock: &'l Mutex<T>,

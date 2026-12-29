@@ -69,6 +69,8 @@ unsafe extern "C" fn fork_impl(args: &ForkArgs, initial_rsp: *mut usize) -> usiz
 }
 
 unsafe extern "C" fn child_hook(scratchpad: &ForkScratchpad) {
+    // The parent took these before copying the address space.
+    unsafe { crate::fork_locks::unlock_all() };
     let _ = crate::sys::close(scratchpad.cur_filetable_fd);
     unsafe {
         crate::child_hook_common(crate::ChildHookCommonArgs {
