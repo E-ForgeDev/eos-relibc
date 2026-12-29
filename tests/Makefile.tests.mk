@@ -179,6 +179,7 @@ EXPECT_NAMES=\
 	unistd/exec \
 	unistd/fchdir \
 	unistd/fork \
+	unistd/fork_threads \
 	unistd/fsync \
 	unistd/ftruncate \
 	unistd/getopt \

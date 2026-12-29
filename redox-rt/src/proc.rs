@@ -521,11 +521,18 @@ pub fn fexec_impl(
 
         {
             let filetable_fd = thread_fd.dup_into_upper(b"filetable-binary")?;
-            let _ = filetable_fd.call_wo(
+            let res = filetable_fd.call_wo(
                 fds_to_close_bytes,
                 CallFlags::empty(),
                 &[syscall::FileTableVerb::Close as u64],
             );
+            if res.is_err() {
+                // The kernel closes either all of the files or none of them. It does not know
+                // those that another thread was still opening when this process was forked.
+                for fd in &fds_to_close {
+                    let _ = unsafe { syscall::syscall1(syscall::SYS_CLOSE, *fd) };
+                }
+            }
         }
         {
             let mut guard = crate::current_filetable();
@@ -534,9 +541,9 @@ pub fn fexec_impl(
             }
         }
 
-        unsafe {
-            deactivate_tcb(thread_fd)?;
-        }
+        // It is too late to return an error: files have been closed, and dropping
+        // `addrspace_selection_fd` would start the new program with the TLS of the old one.
+        unsafe { deactivate_tcb(thread_fd) }.expect("failed to deactivate TLS before exec");
 
         let old_filetable_fd = {
             let mut guard = crate::current_filetable();
@@ -985,6 +992,7 @@ pub enum ForkArgs<'a> {
 
 pub fn fork_inner(initial_rsp: *mut usize, args: &ForkArgs) -> Result<usize> {
     let (cur_filetable_fd, new_filetable_fd, new_proc_fd, new_thr_fd, new_pid);
+    let fork_fds;
 
     {
         let cur_thr_fd = match args {
@@ -1004,7 +1012,7 @@ pub fn fork_inner(initial_rsp: *mut usize, args: &ForkArgs) -> Result<usize> {
         // parent FDs will not show up for the child).
         let scratchpad = {
             cur_filetable_fd = cur_thr_fd.dup_into_upper(b"filetable-binary")?;
-            new_filetable_fd = cur_filetable_fd.dup_into_upper(b"copy")?;
+            fork_fds = crate::fork_locks::ForkFds::reserve()?;
 
             // This must be done before the address space is copied.
             let proc_fd = new_proc_fd.as_ref().map_or(usize::MAX, |p| p.as_raw_fd());
@@ -1012,7 +1020,7 @@ pub fn fork_inner(initial_rsp: *mut usize, args: &ForkArgs) -> Result<usize> {
 
             ForkScratchpad {
                 cur_filetable_fd: cur_filetable_fd.as_raw_fd(),
-                new_filetable_fd: new_filetable_fd.as_raw_fd(),
+                new_filetable_fd: fork_fds.new_filetable,
                 new_proc_fd: proc_fd,
                 new_thr_fd: new_thr_fd.as_raw_fd(),
             }
@@ -1032,12 +1040,14 @@ pub fn fork_inner(initial_rsp: *mut usize, args: &ForkArgs) -> Result<usize> {
             scratchpad_ptr.write(scratchpad);
         }
 
-        // CoW-duplicate address space.
+        // Duplicate the file table, and CoW-duplicate the address space.
         {
-            let new_addr_space_sel_fd = new_thr_fd.dup_into_upper(b"current-addrspace")?;
+            fork_fds.copy(cur_thr_fd.as_raw_fd(), cur_filetable_fd.as_raw_fd())?;
+            new_filetable_fd = FdGuard::new(fork_fds.new_filetable).to_upper()?;
+            let cur_addr_space_fd = FdGuard::new(fork_fds.cur_addrspace).to_upper()?;
+            let new_addr_space_fd = FdGuard::new(fork_fds.new_addrspace).to_upper()?;
 
-            let cur_addr_space_fd = cur_thr_fd.dup_into_upper(b"addrspace")?;
-            let new_addr_space_fd = cur_addr_space_fd.dup_into_upper(b"exclusive")?;
+            let new_addr_space_sel_fd = new_thr_fd.dup_into_upper(b"current-addrspace")?;
 
             let mut grant_desc_buf = [GrantDesc::default(); 16];
             loop {

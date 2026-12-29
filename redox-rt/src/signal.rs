@@ -609,7 +609,7 @@ pub union SignalHandler {
     pub sigaction: Option<unsafe extern "C" fn(c_int, *const (), *mut ())>,
 }
 
-static SIGACTIONS_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) static SIGACTIONS_LOCK: Mutex<()> = Mutex::new(());
 
 pub(crate) static PROC_CONTROL_STRUCT: SigProcControl = SigProcControl {
     pending: AtomicU64::new(0),

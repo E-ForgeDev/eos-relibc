@@ -460,6 +460,14 @@ impl Pal for Sys {
         // TODO: Find way to avoid lock.
         let _guard = CLONE_LOCK.write();
 
+        // SAFETY: CLONE_LOCK is held exclusively.
+        unsafe {
+            redox_rt::fork_locks::set_allocator_hooks(redox_rt::fork_locks::AllocatorHooks {
+                lock: crate::platform::allocator::lock_for_fork,
+                unlock: crate::platform::allocator::unlock_after_fork,
+            });
+        }
+
         Ok(redox_rt::proc::fork_impl(&redox_rt::proc::ForkArgs::Managed)? as pid_t)
     }
 
